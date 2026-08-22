@@ -1,12 +1,11 @@
-#!/bin/bash
-#echo "Installing dependencies..."
-#sudo dnf install -y cmake gcc-c++ make alsa-lib-devel mesa-libGL-devel libX11-devel libXrandr-devel libXi-devel libXcursor-devel libXinerama-devel wayland-devel libxkbcommon-devel
+#!/usr/bin/env bash
+set -euo pipefail
 
-echo "Building the game..."
-mkdir -p build
-cd build
-cmake -DCMAKE_POLICY_VERSION_MINIMUM=3.5 ..
-make
+project_root="$(cd "$(dirname "$0")" && pwd)"
+build_dir="$project_root/build"
 
-echo "Running the game..."
-./BoatGame
+cmake -S "$project_root" -B "$build_dir" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+cmake --build "$build_dir" --parallel
+"$build_dir/BoatGame"

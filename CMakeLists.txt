@@ -22,3 +22,11 @@ add_executable(BoatGame src/main.cpp)
 
 # Link against raylib
 target_link_libraries(BoatGame PRIVATE raylib)
+
+# The model is loaded at runtime, so keep it beside the executable for every
+# CMake generator (not just an already-configured local build directory).
+add_custom_command(TARGET BoatGame POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        ${CMAKE_CURRENT_SOURCE_DIR}/boat.obj
+        $<TARGET_FILE_DIR:BoatGame>/boat.obj
+)

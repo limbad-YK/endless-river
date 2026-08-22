@@ -4,8 +4,7 @@
 #include <vector>
 #include <cmath>
 
-// Game states
-enum GameScreen { LOGO = 0, TITLE, GAMEPLAY, ENDING };
+enum GameScreen { TITLE, GAMEPLAY, ENDING };
 enum ObstacleType { ROCK, LOG, BUOY };
 
 struct Obstacle {
@@ -24,7 +23,6 @@ struct Coin {
     float speedZ;
 };
 
-// New feature: Particle system for water splashes and wake!
 struct Particle {
     Vector3 position;
     Vector3 velocity;
@@ -202,7 +200,7 @@ int main(void)
     camera.projection = CAMERA_PERSPECTIVE;
 
     float playerX = 0.0f;
-    float playerZ = 0.0f;
+    const float playerZ = 0.0f;
     float playerY = 0.0f;        
     float playerVelocityY = 0.0f; 
     float playerRotation = 0.0f; 
@@ -246,7 +244,8 @@ int main(void)
 
     float spawnTimer = 0.0f;
     float coinSpawnTimer = 0.0f;
-    float spawnRate = 0.5f;
+    const float obstacleSpawnRate = 0.85f;
+    const float coinSpawnRate = 0.65f;
 
     int score = 0;
     int highScore = 0;
@@ -263,6 +262,29 @@ int main(void)
     bool isPaused = false;
     float gameDistance = 0.0f;
 
+    auto startNewRun = [&]() {
+        currentScreen = GAMEPLAY;
+        isPaused = false;
+        score = 0;
+        coinCount = 0;
+        gameDistance = 0.0f;
+        speedMultiplier = 1.0f;
+        spawnTimer = 0.0f;
+        coinSpawnTimer = 0.0f;
+        playerX = 0.0f;
+        playerY = 0.0f;
+        playerVelocityY = 0.0f;
+        playerRotation = 0.0f;
+        currentCityLevel = 0;
+        riverColor = { 20, 100, 180, 255 };
+        bankColor = DARKGREEN;
+        skyColor = SKYBLUE;
+
+        for (auto& obstacle : obstacles) obstacle.active = false;
+        for (auto& coin : coins) coin.active = false;
+        for (auto& particle : particles) particle.active = false;
+    };
+
     // Main game loop
     while (!WindowShouldClose())
     {
@@ -275,24 +297,12 @@ int main(void)
             {
                 if (IsKeyPressed(KEY_ENTER) || IsGestureDetected(GESTURE_TAP))
                 {
-                    currentScreen = GAMEPLAY;
-                    score = 0;
-                    coinCount = 0;
-                    gameDistance = 0.0f;
-                    speedMultiplier = 1.0f;
-                    playerX = 0.0f;
-                    playerZ = 0.0f;
-                    playerY = 0.0f;
-                    playerVelocityY = 0.0f;
-                    playerRotation = 0.0f;
-                    for (int i = 0; i < maxObstacles; i++) obstacles[i].active = false;
-                    for (int i = 0; i < maxCoins; i++) coins[i].active = false;
-                    for (auto& p : particles) p.active = false;
+                    startNewRun();
                 }
             } break;
             case GAMEPLAY:
             {
-                Rectangle pauseBtn = { (float)GetScreenWidth() - 120, 20, 100, 40 };
+                Rectangle pauseBtn = { (float)GetScreenWidth() - 140, 20, 120, 40 };
                 if (IsKeyPressed(KEY_P)) isPaused = !isPaused;
                 if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) && CheckCollisionPointRec(GetMousePosition(), pauseBtn)) {
                     isPaused = !isPaused;
@@ -330,24 +340,18 @@ int main(void)
                 // Smooth rotation towards target
                 playerRotation += (targetRotation - playerRotation) * 10.0f * dt;
                 
-                // Movement Z (Forward/Backward)
-                if (IsKeyDown(KEY_UP) || IsKeyDown(KEY_W)) playerZ -= playerSpeed * dt;
-                if (IsKeyDown(KEY_DOWN) || IsKeyDown(KEY_S)) playerZ += playerSpeed * dt;
-                
                 // Screen boundaries
                 if (playerX <= -riverWidth + playerSize.x/2) playerX = -riverWidth + playerSize.x/2;
                 if (playerX >= riverWidth - playerSize.x/2) playerX = riverWidth - playerSize.x/2;
-                if (playerZ <= -80.0f) playerZ = -80.0f;
-                if (playerZ >= 15.0f) playerZ = 15.0f;
 
                 // Camera strictly follows the boat (Third-Person Driving Perspective)
                 camera.position.x = playerX;
                 camera.position.y = playerY + 4.0f; // Lowered slightly to feel more like driving
-                camera.position.z = playerZ + 12.0f; // Stick closely behind the boat
+                camera.position.z = 12.0f; // Stick closely behind the boat
                 
                 camera.target.x = playerX;
                 camera.target.y = playerY + 1.0f; // Look straight ahead at the boat's level
-                camera.target.z = playerZ - 20.0f; // Look far ahead into the distance
+                camera.target.z = -20.0f; // Look far ahead into the distance
 
                 // Send Time, Color, and Player Position to the GPU Shader
                 SetShaderValue(waterShader, timeLoc, &time, SHADER_UNIFORM_FLOAT);
@@ -399,7 +403,7 @@ int main(void)
 
                 // Spawn obstacles
                 spawnTimer += dt;
-                if (spawnTimer >= spawnRate / speedMultiplier) {
+                if (spawnTimer >= obstacleSpawnRate / speedMultiplier) {
                     spawnTimer = 0.0f;
                     for (int i = 0; i < maxObstacles; i++) {
                         if (!obstacles[i].active) {
@@ -424,10 +428,13 @@ int main(void)
                                 obstacles[i].color = DARKGRAY;
                             }
                             
-                            float startX = (float)GetRandomValue(-(int)riverWidth + 5, (int)riverWidth - 5);
-                            obstacles[i].position = { startX, 0.0f, playerZ - 250.0f }; 
+                            // Keep hazards in sensible lanes, leaving time to react as
+                            // the river gets faster.
+                            const float lanes[] = { -36.0f, -18.0f, 0.0f, 18.0f, 36.0f };
+                            float startX = lanes[GetRandomValue(0, 4)];
+                            obstacles[i].position = { startX, 0.0f, -180.0f };
                             obstacles[i].size = { w, h, l };
-                            obstacles[i].speedZ = baseSpeed + GetRandomValue(-10, 30);
+                            obstacles[i].speedZ = baseSpeed + (float)GetRandomValue(-8, 8);
                             break;
                         }
                     }
@@ -435,14 +442,15 @@ int main(void)
                 
                 // Spawn coins
                 coinSpawnTimer += dt;
-                if (coinSpawnTimer >= (spawnRate * 0.7f) / speedMultiplier) {
+                if (coinSpawnTimer >= coinSpawnRate / speedMultiplier) {
                     coinSpawnTimer = 0.0f;
                     for (int i = 0; i < maxCoins; i++) {
                         if (!coins[i].active) {
                             coins[i].active = true;
-                            float startX = (float)GetRandomValue(-(int)riverWidth + 10, (int)riverWidth - 10);
+                            const float lanes[] = { -36.0f, -18.0f, 0.0f, 18.0f, 36.0f };
+                            float startX = lanes[GetRandomValue(0, 4)];
                             float startY = (GetRandomValue(0, 1) == 0) ? 1.5f : 6.5f;
-                            coins[i].position = { startX, startY, playerZ - 250.0f }; 
+                            coins[i].position = { startX, startY, -180.0f };
                             coins[i].speedZ = baseSpeed;
                             coins[i].rotation = (float)GetRandomValue(0, 360);
                             break;
@@ -503,7 +511,9 @@ int main(void)
                 }
 
                 score = (int)(gameDistance / 10.0f) + (coinCount * 100);
-                speedMultiplier += 0.01f * dt;
+                // A gentle, capped ramp keeps late runs exciting without turning
+                // the spawning cadence into an unavoidable wall of obstacles.
+                speedMultiplier = 1.0f + Clamp(gameDistance / 5500.0f, 0.0f, 1.15f);
                 
                 currentCityLevel = score / 500;
                 if (currentCityLevel % 3 == 0) {
@@ -526,7 +536,7 @@ int main(void)
             {
                 if (IsKeyPressed(KEY_ENTER) || IsGestureDetected(GESTURE_TAP))
                 {
-                    currentScreen = TITLE;
+                    startNewRun();
                 }
             } break;
             default: break;
@@ -544,16 +554,32 @@ int main(void)
                 {
                     int sw = GetScreenWidth();
                     int sh = GetScreenHeight();
-                    DrawText("ENDLESS RIVER 3D", sw/2 - MeasureText("ENDLESS RIVER 3D", 50)/2, sh/2 - 150, 50, DARKBLUE);
-                    DrawText("PRESS ENTER to START", sw/2 - MeasureText("PRESS ENTER to START", 25)/2, sh/2 - 50, 25, DARKGRAY);
-                    DrawText("CONTROLS:", sw/2 - MeasureText("CONTROLS:", 25)/2, sh/2 + 50, 25, GRAY);
-                    DrawText("- Arrows / WASD to Steer", sw/2 - MeasureText("- Arrows / WASD to Steer", 20)/2, sh/2 + 90, 20, LIGHTGRAY);
-                    DrawText("- SPACE to Jump over logs!", sw/2 - MeasureText("- SPACE to Jump over logs!", 20)/2, sh/2 + 120, 20, LIGHTGRAY);
-                    DrawText("- P to Pause the game", sw/2 - MeasureText("- P to Pause the game", 20)/2, sh/2 + 150, 20, LIGHTGRAY);
-                    DrawText("- Collect Coins (+100)", sw/2 - MeasureText("- Collect Coins (+100)", 20)/2, sh/2 + 180, 20, GOLD);
+                    DrawRectangleGradientV(0, 0, sw, sh, (Color){ 18, 87, 157, 255 }, (Color){ 4, 20, 55, 255 });
+                    DrawCircle(sw/2, sh/2 - 175, 90, Fade(SKYBLUE, 0.18f));
+                    DrawText("ENDLESS", sw/2 - MeasureText("ENDLESS", 54)/2, sh/2 - 190, 54, RAYWHITE);
+                    DrawText("RIVER", sw/2 - MeasureText("RIVER", 54)/2, sh/2 - 130, 54, GOLD);
+
+                    const char* prompt = "PRESS ENTER TO LAUNCH";
+                    DrawRectangle(sw/2 - 175, sh/2 - 45, 350, 54, Fade(BLACK, 0.28f));
+                    DrawRectangleLines(sw/2 - 175, sh/2 - 45, 350, 54, Fade(RAYWHITE, 0.45f));
+                    DrawText(prompt, sw/2 - MeasureText(prompt, 23)/2, sh/2 - 30, 23, RAYWHITE);
+
+                    DrawText("STEER", sw/2 - 170, sh/2 + 55, 20, SKYBLUE);
+                    DrawText("A / D  or  LEFT / RIGHT", sw/2 - 170, sh/2 + 82, 18, RAYWHITE);
+                    DrawText("JUMP", sw/2 + 40, sh/2 + 55, 20, SKYBLUE);
+                    DrawText("SPACE over logs", sw/2 + 40, sh/2 + 82, 18, RAYWHITE);
+                    DrawText("Collect gold coins. Avoid rocks and buoys.", sw/2 - MeasureText("Collect gold coins. Avoid rocks and buoys.", 18)/2, sh/2 + 132, 18, Fade(RAYWHITE, 0.8f));
+
+                    if (highScore > 0) {
+                        const char* best = TextFormat("BEST RUN  %i", highScore);
+                        DrawText(best, sw/2 - MeasureText(best, 20)/2, sh - 55, 20, GOLD);
+                    }
                 } break;
                 case GAMEPLAY:
                 {
+                    int sw = GetScreenWidth();
+                    int sh = GetScreenHeight();
+                    DrawRectangleGradientV(0, 0, sw, sh, Fade(skyColor, 0.9f), Fade(WHITE, 0.3f));
                     BeginMode3D(camera);
                     
                         DrawModel(waterModel, waterPos, 1.0f, WHITE); 
@@ -674,11 +700,12 @@ int main(void)
                 {
                     int sw = GetScreenWidth();
                     int sh = GetScreenHeight();
-                    DrawRectangle(0, 0, sw, sh, Fade(RED, 0.8f));
-                    DrawText("CRASHED!", sw/2 - MeasureText("CRASHED!", 60)/2, sh/2 - 100, 60, WHITE);
-                    DrawText(TextFormat("FINAL SCORE: %i", score), sw/2 - MeasureText(TextFormat("FINAL SCORE: %i", score), 30)/2, sh/2, 30, RAYWHITE);
-                    DrawText(TextFormat("HIGH SCORE: %i", highScore), sw/2 - MeasureText(TextFormat("HIGH SCORE: %i", highScore), 30)/2, sh/2 + 50, 30, GOLD);
-                    DrawText("PRESS ENTER to RETURN", sw/2 - MeasureText("PRESS ENTER to RETURN", 25)/2, sh/2 + 150, 25, LIGHTGRAY);
+                    DrawRectangleGradientV(0, 0, sw, sh, (Color){ 120, 25, 32, 255 }, (Color){ 28, 8, 18, 255 });
+                    DrawText("RIVER RUN ENDED", sw/2 - MeasureText("RIVER RUN ENDED", 52)/2, sh/2 - 125, 52, RAYWHITE);
+                    DrawText(TextFormat("SCORE  %i", score), sw/2 - MeasureText(TextFormat("SCORE  %i", score), 32)/2, sh/2 - 35, 32, WHITE);
+                    DrawText(TextFormat("BEST  %i", highScore), sw/2 - MeasureText(TextFormat("BEST  %i", highScore), 26)/2, sh/2 + 15, 26, GOLD);
+                    DrawText(TextFormat("COINS COLLECTED  %i", coinCount), sw/2 - MeasureText(TextFormat("COINS COLLECTED  %i", coinCount), 20)/2, sh/2 + 60, 20, Fade(RAYWHITE, 0.85f));
+                    DrawText("PRESS ENTER TO TRY AGAIN", sw/2 - MeasureText("PRESS ENTER TO TRY AGAIN", 22)/2, sh/2 + 145, 22, RAYWHITE);
                 } break;
                 default: break;
             }
