@@ -195,8 +195,8 @@ int main(void)
     GameScreen currentScreen = TITLE;
 
     Camera3D camera = { 0 };
-    camera.position = (Vector3){ 0.0f, 15.0f, 25.0f };
-    camera.target = (Vector3){ 0.0f, 0.0f, -20.0f };
+    camera.position = (Vector3){ 0.0f, 8.0f, 15.0f };
+    camera.target = (Vector3){ 0.0f, 2.0f, -10.0f };
     camera.up = (Vector3){ 0.0f, 1.0f, 0.0f };
     camera.fovy = 45.0f;
     camera.projection = CAMERA_PERSPECTIVE;
@@ -340,11 +340,14 @@ int main(void)
                 if (playerZ <= -80.0f) playerZ = -80.0f;
                 if (playerZ >= 15.0f) playerZ = 15.0f;
 
-                // Camera follows player smoothly so the boat is always visible
-                camera.position.x = playerX * 0.5f;
-                camera.target.x = playerX; // Always point directly at the boat's X
-                camera.position.z = 25.0f + playerZ * 0.7f;
-                camera.target.z = -20.0f + playerZ * 0.7f;
+                // Camera strictly follows the boat (Third-Person Driving Perspective)
+                camera.position.x = playerX;
+                camera.position.y = playerY + 4.0f; // Lowered slightly to feel more like driving
+                camera.position.z = playerZ + 12.0f; // Stick closely behind the boat
+                
+                camera.target.x = playerX;
+                camera.target.y = playerY + 1.0f; // Look straight ahead at the boat's level
+                camera.target.z = playerZ - 20.0f; // Look far ahead into the distance
 
                 // Send Time, Color, and Player Position to the GPU Shader
                 SetShaderValue(waterShader, timeLoc, &time, SHADER_UNIFORM_FLOAT);
