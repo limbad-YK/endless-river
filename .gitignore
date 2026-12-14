@@ -1,3 +1,4 @@
 /build/
-boat.obj
+/cmake-build-*/
 /.idea
+highscore.dat
